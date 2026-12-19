@@ -25,8 +25,8 @@ class Inputs:
 
 def _verified_text(name: str) -> str:
     path = cfg.RAW_DIR / name
-    how = (f"Download '{name}' from the Kenneth R. French Data Library ({cfg.DATA_LIBRARY_URL}) "
-           f"and place it in {cfg.RAW_DIR}.")
+    how = (f"Restore '{name}' in {cfg.RAW_DIR} from this repository; it is a file of the "
+           f"Kenneth R. French Data Library ({cfg.DATA_LIBRARY_URL}).")
     if not path.exists():
         raise InputError(f"Missing input {path}. {how}")
     raw = path.read_bytes()
@@ -35,7 +35,7 @@ def _verified_text(name: str) -> str:
         raise InputError(
             f"{path} is not the archived vintage ({cfg.VINTAGE}): SHA-256 {digest}, expected "
             f"{cfg.SHA256[name]}. The provider revises historical returns, so a current download "
-            f"cannot reproduce the paper; the archived file is available from the authors.")
+            f"cannot reproduce the paper; restore the file from this repository.")
     return raw.decode("utf-8")
 
 

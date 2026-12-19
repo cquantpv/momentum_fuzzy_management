@@ -19,7 +19,6 @@ Set-Location "path\to\this repository"
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-New-Item -ItemType Directory -Force "data\raw" | Out-Null
 ```
 
 If PowerShell refuses to run the activation script, allow scripts for the current session first:
@@ -32,14 +31,13 @@ cd "path/to/this repository"
 python3.13 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-mkdir -p data/raw
 ```
 
 ## Data
 
 The inputs are two files of the Kenneth R. French Data Library
-(<https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html>). Place them, with these
-names, in `data/raw/`.
+(<https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html>). Both are included in
+`data/raw/`.
 
 | File | Library item | SHA-256 |
 |---|---|---|
@@ -49,9 +47,8 @@ names, in `data/raw/`.
 The paper uses the vintage whose files state "This file was created using the 202606 CRSP database",
 with daily returns through 30 June 2026. The library rebuilds the full history every month and
 historical returns can change, so a later download will generally not match. The pipeline checks the
-SHA-256 of both files and stops if either differs; it never substitutes other data. The files belong
-to the provider and are not redistributed here. The archived copies of this vintage are available
-from the authors on request.
+SHA-256 of both files and stops if either differs; it never substitutes other data. The files are the
+provider's and are included unchanged so that the results can be reproduced.
 
 To check a file in PowerShell:
 
