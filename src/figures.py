@@ -34,14 +34,14 @@ STYLE = {
 }
 
 
-def _mark(ax, x) -> None:
+def mark(ax, x) -> None:
     """Dotted vertical reference line, stopping below labels placed at the top of the axes."""
     ax.axvline(x, ymax=0.93, color="#3a3a3a", lw=0.8, ls=(0, (1.2, 1.6)), zorder=1)
 
 
-def _save(fig, name: str) -> None:
+def save(fig, name: str, folder=cfg.FIGURE_DIR) -> None:
     # Fixed metadata, so that identical inputs give an identical file.
-    fig.savefig(cfg.FIGURE_DIR / f"{name}.pdf", metadata={"Creator": None, "Producer": None, "CreationDate": None})
+    fig.savefig(folder / f"{name}.pdf", metadata={"Creator": None, "Producer": None, "CreationDate": None})
     plt.close(fig)
 
 
@@ -61,7 +61,7 @@ def figure_1() -> None:
         for ax, label, title in ((ax_vol, "Volatility (normalized)", "A. Volatility"),
                                  (ax_market, f"{cfg.MARKET_WINDOW_MONTHS}-month market (normalized)", "B. Weak market")):
             for knot, name in enumerate(percentiles):
-                _mark(ax, knot)
+                mark(ax, knot)
                 ax.text(knot, 1.07, name, ha="center", va="bottom", fontsize=7, color="#404040")
             ax.set_xticks([0, 1, 2])
             ax.set_xlabel(label)
@@ -80,7 +80,7 @@ def figure_1() -> None:
         buy_hold = rf"Buy/hold $\mathbf{{1}}\{{q\leq{hold}\}}$"
         ax_rank.axvspan(0.5, entry + 0.5, color=SHADE, zorder=0, lw=0, label=f"Entry ranks 1 to {entry}")
         for rank in (entry, hold, zero):
-            _mark(ax_rank, rank)
+            mark(ax_rank, rank)
         ax_rank.step(ranks, portfolio.buy_hold_grade(ranks), where="mid", **LINE["buy_hold"], label=buy_hold)
         ax_rank.plot(ranks, portfolio.retention_grade(ranks), **LINE["fuzzy"], label="Graded (fuzzy) rule")
         ax_rank.text(zero + 0.8, 0.45, r"$\mu(q)$", ha="left", va="center", fontsize=8, color="#000000")
@@ -101,7 +101,7 @@ def figure_1() -> None:
         ax_legend.axis("off")
         ax_legend.legend([handles[label] for label in order], order, loc="center left", handlelength=3.0)
         fig.tight_layout(h_pad=1.0, w_pad=1.2)
-        _save(fig, "figure_1")
+        save(fig, "figure_1")
 
 
 def figure_2(paths: dict[str, pd.DataFrame]) -> None:
@@ -123,7 +123,7 @@ def figure_2(paths: dict[str, pd.DataFrame]) -> None:
                                                      gridspec_kw={"height_ratios": [2, 1]})
         for ax in (ax_wealth, ax_drawdown):
             ax.axvspan(first.to_timestamp(), trough.to_timestamp(), color=SHADE, zorder=0, lw=0)
-            _mark(ax, raw.idxmin().to_timestamp())
+            mark(ax, raw.idxmin().to_timestamp())
         for code, (label, style) in policies.items():      # raw momentum first, managed policies on top
             net = paths[code]["net"]
             months = net.index.to_timestamp()
@@ -134,4 +134,4 @@ def figure_2(paths: dict[str, pd.DataFrame]) -> None:
         ax_wealth.legend(handlelength=3.0, loc="upper left")
         ax_drawdown.set_ylabel("Drawdown (%)")
         fig.tight_layout(h_pad=0.6)
-        _save(fig, "figure_2")
+        save(fig, "figure_2")

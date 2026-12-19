@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import re
 from dataclasses import dataclass
 
 import pandas as pd
@@ -39,8 +40,8 @@ def _verified_text(name: str) -> str:
     return raw.decode("utf-8")
 
 
-def load_daily_returns() -> pd.DataFrame:
-    """Value-weighted daily returns in decimals, each industry starting after its last missing day."""
+def raw_industry_table() -> pd.DataFrame:
+    """The provider's value-weighted daily table in percent, full history, missing codes as NaN."""
     lines = _verified_text(cfg.INDUSTRY_FILE).splitlines()
     header = next(i for i, line in enumerate(lines) if line.strip() == cfg.INDUSTRY_TABLE) + 1
     end = next(i for i in range(header + 1, len(lines)) if not lines[i].strip())
@@ -51,13 +52,29 @@ def load_daily_returns() -> pd.DataFrame:
     if table.shape[1] != cfg.N_INDUSTRIES or not table.index.is_monotonic_increasing or table.index.has_duplicates:
         raise InputError(f"{cfg.INDUSTRY_FILE}: unexpected layout of the value-weighted table")
 
-    percent = table.astype(float).mask(table <= cfg.MISSING_BELOW).loc[cfg.PANEL_START:]
+    return table.astype(float).mask(table <= cfg.MISSING_BELOW)
+
+
+def load_daily_returns() -> pd.DataFrame:
+    """Value-weighted daily returns in decimals, each industry starting after its last missing day."""
+    percent = raw_industry_table().loc[cfg.PANEL_START:]
     # No return is compounded across a gap: a series starts after its last missing observation.
     usable = percent.isna()[::-1].cummax()[::-1].eq(False)
     returns = (percent / 100.0).where(usable)
     if returns.iloc[-1].isna().any() or returns.abs().max().max() >= 0.5:
         raise InputError(f"{cfg.INDUSTRY_FILE}: missing final observation or implausible daily return")
     return returns
+
+
+def industry_names(industries: pd.Index) -> pd.DataFrame:
+    """Number and full name of each industry from the provider's SIC mapping file, in the file's order."""
+    heads = [re.match(r"^\s*(\d+)\s+(\w+)\s+(.+?)\s*$", line) for line in _verified_text(cfg.SIC_FILE).splitlines()
+             if not re.match(r"^\s+\d{4}-\d{4}\b", line)]
+    names = pd.DataFrame([(m.group(2), int(m.group(1)), m.group(3)) for m in heads if m],
+                         columns=["industry", "number", "name"]).set_index("industry")
+    if list(names.index) != list(industries):
+        raise InputError(f"{cfg.SIC_FILE}: the industries are not the columns of {cfg.INDUSTRY_FILE} in the same order")
+    return names
 
 
 def load_market_return() -> pd.Series:

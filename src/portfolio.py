@@ -224,16 +224,17 @@ def dollars_traded(targets: np.ndarray, returns: np.ndarray, cost_rate: float, n
     return traded
 
 
-def policy_path(book: Book, exposure: pd.Series, inputs: Inputs) -> pd.DataFrame:
+def policy_path(book: Book, exposure: pd.Series, inputs: Inputs, cost_bps: float = cfg.COST_BPS,
+                net_sizing: bool = True) -> pd.DataFrame:
     """Monthly path of one policy over the evaluation sample, indexed by holding month.
 
     Signed targets are exposure times (long weights minus short weights). The fee of the trade at
     formation date t is charged once, to holding month t + 1. Positions opened before the sample
     are carried into it.
     """
-    cost_rate = cfg.COST_BPS / 1e4
+    cost_rate = cost_bps / 1e4
     targets = (book.long - book.short).mul(exposure, axis=0).to_numpy(dtype=float)
-    traded = dollars_traded(targets, inputs.forward_returns.to_numpy(dtype=float), cost_rate)
+    traded = dollars_traded(targets, inputs.forward_returns.to_numpy(dtype=float), cost_rate, net_sizing)
     by_formation = pd.DataFrame({"exposure": exposure, "traded": traded}, index=inputs.formation_dates)
     path = by_formation.set_axis(pd.PeriodIndex(inputs.holding_month)).reindex(book.unit_return.index)
     path["gross"] = path["exposure"] * book.unit_return
@@ -244,36 +245,39 @@ def policy_path(book: Book, exposure: pd.Series, inputs: Inputs) -> pd.DataFrame
     return path
 
 
+def policy_rules(inputs: Inputs, exposure: dict[str, pd.DataFrame]) -> dict[str, tuple[str, pd.Series]]:
+    """Holding book and exposure by formation date of each policy, keyed by exposure/book code."""
+    unit = pd.Series(1.0, index=inputs.formation_dates)
+    return {
+        "E0/H0": ("H0", unit),
+        "EV/H0": ("H0", exposure["H0"]["EV"]),
+        "EV/HB": ("HB", exposure["HB"]["EV"]),
+        "EF/HF": ("HF", exposure["HF"]["EF"]),
+        "EC/HF": ("HF", exposure["HF"]["EC"]),
+        "EV/HF": ("HF", exposure["HF"]["EV"]),
+        "E0/HF": ("HF", unit),
+        "E0/HB": ("HB", unit),
+        # One identical exposure path, computed from the H0 book, applied to both retention rules.
+        "EF(H0)/HF": ("HF", exposure["H0"]["EF"]),
+        "EF(H0)/HB": ("HB", exposure["H0"]["EF"]),
+    }
+
+
 def policy_paths(inputs: Inputs, books: dict[str, Book], exposure: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     """Paths of the four policies and of the component comparisons, keyed by exposure/book code."""
-    unit = pd.Series(1.0, index=inputs.formation_dates)
-
-    def path(book: str, e: pd.Series) -> pd.DataFrame:
-        return policy_path(books[book], e, inputs)
-
-    paths = {
-        "E0/H0": path("H0", unit),
-        "EV/H0": path("H0", exposure["H0"]["EV"]),
-        "EV/HB": path("HB", exposure["HB"]["EV"]),
-        "EF/HF": path("HF", exposure["HF"]["EF"]),
-        "EC/HF": path("HF", exposure["HF"]["EC"]),
-        "EV/HF": path("HF", exposure["HF"]["EV"]),
-        "E0/HF": path("HF", unit),
-        "E0/HB": path("HB", unit),
-        # One identical exposure path, computed from the H0 book, applied to both retention rules.
-        "EF(H0)/HF": path("HF", exposure["H0"]["EF"]),
-        "EF(H0)/HB": path("HB", exposure["H0"]["EF"]),
-    }
+    rules = policy_rules(inputs, exposure)
+    paths = {code: policy_path(books[book], e, inputs) for code, (book, e) in rules.items()}
     # Ex-post diagnostic: a comparator's exposure path is scaled by a full-sample constant down to
     # the fuzzy system's mean exposure and the ledger is run again on the scaled positions.
     fuzzy_mean = paths["EF/HF"]["exposure"].mean()
-    for code, book, e in (("E0/H0", "H0", unit), ("EV/HB", "HB", exposure["HB"]["EV"])):
-        paths[f"{code} matched"] = path(book, e * (fuzzy_mean / paths[code]["exposure"].mean()))
+    for code in ("E0/H0", "EV/HB"):
+        book, e = rules[code]
+        paths[f"{code} matched"] = policy_path(books[book], e * (fuzzy_mean / paths[code]["exposure"].mean()), inputs)
     return paths
 
 
-def design_paths(inputs: Inputs, books: dict[str, Book], change: dict) -> dict[str, pd.DataFrame]:
-    """Graded and crisp fuzzy-system paths with one design feature changed.
+def design_system(inputs: Inputs, books: dict[str, Book], change: dict) -> tuple[Book, pd.DataFrame]:
+    """Holding book and exposures of the fuzzy system with one design feature changed.
 
     A retention feature rebuilds both legs from the first formation date, with the book's own
     volatility, exposure and trades. An exposure feature leaves the holdings unchanged.
@@ -281,7 +285,12 @@ def design_paths(inputs: Inputs, books: dict[str, Book], change: dict) -> dict[s
     retention = {key: change[key] for key in ("zero_rank", "smooth") if key in change}
     controller = {key: value for key, value in change.items() if key not in retention}
     book = build_book(inputs, "HF", **retention) if retention else books["HF"]
-    exposure = exposures(book, inputs, **controller)
+    return book, exposures(book, inputs, **controller)
+
+
+def design_paths(inputs: Inputs, books: dict[str, Book], change: dict) -> dict[str, pd.DataFrame]:
+    """Graded and crisp fuzzy-system paths with one design feature changed."""
+    book, exposure = design_system(inputs, books, change)
     return {code: policy_path(book, exposure[code], inputs) for code in ("EF", "EC")}
 
 

@@ -6,6 +6,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW_DIR = ROOT / "data" / "raw"
 TABLE_DIR = ROOT / "outputs" / "tables"
 FIGURE_DIR = ROOT / "outputs" / "figures"
+APPENDIX_TABLE_DIR = ROOT / "outputs" / "appendix" / "tables"
+APPENDIX_FIGURE_DIR = ROOT / "outputs" / "appendix" / "figures"
 
 # Kenneth R. French Data Library files. The provider rebuilds the full history
 # every month, so the archived vintage is identified by content hash.
@@ -13,9 +15,11 @@ DATA_LIBRARY_URL = "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data
 VINTAGE = "202606 CRSP database"
 INDUSTRY_FILE = "49_Industry_Portfolios_Daily.csv"
 FACTOR_FILE = "F-F_Research_Data_5_Factors_2x3.csv"
+SIC_FILE = "Siccodes49.txt"    # industry numbers and names; used by the online appendix only
 SHA256 = {
     INDUSTRY_FILE: "7c006964f8d3db98d593ca8b7bea91945be372df1ad2a0dab54c17d0a036c81b",
     FACTOR_FILE: "6973d875fd92308133f1569a3318e1e95e22b2b506ed8f5815245b8b4ad9eecb",
+    SIC_FILE: "5d0c29b0325078ac3a51829840569af2d12eaed537328f979b6c56447c24827f",
 }
 INDUSTRY_TABLE = "Average Value Weighted Returns -- Daily"
 MISSING_BELOW = -99.98          # the provider codes missing values as -99.99 or -999
@@ -76,3 +80,29 @@ DESIGN_ALTERNATIVES = [
 
 # Illustrative ledger of Table A.1: one industry long, one short, unchanged prices.
 EXAMPLE_DATES = 2
+
+# ---- Online appendix ----------------------------------------------------------------------------
+COST_RATES_BPS = (0, 25, 50)    # every policy is run separately at each rate
+COST_GRID_BPS = range(0, 51)    # finer grid of Table OA-C.4 and Figure OA-C.2
+COST_GRID_SHOWN = range(0, 51, 5)
+BREAK_EVEN_TOLERANCE = 1e-9     # basis points; width of the bisection bracket at which it stops
+COVERAGE_MONTHS = 60            # history of every industry at the first formation date
+EPISODE_DEPTH = 0.10            # raw-momentum drawdown episodes at least this deep are tabulated
+# Adverse periods of Table OA-C.2: first and last holding month. The episodes of Panel A run from the
+# month after a peak of raw momentum's wealth through its trough; A2 is one month inside A3.
+EPISODE_WINDOWS = [("A1", "dot-com-period momentum drawdown", "2000-03", "2001-01"),
+                   ("A2", "April 2009", "2009-04", "2009-04"),
+                   ("A3", "long momentum drawdown", "2002-10", "2012-01"),
+                   ("A4", "later pandemic-period momentum drawdown", "2020-09", "2021-11")]
+CALENDAR_WINDOWS = [("B1", "dot-com period", "2000-03", "2002-12"),
+                    ("B2", "financial crisis", "2007-07", "2009-12"),
+                    ("B3", "pandemic period", "2020-01", "2021-12")]
+CALENDAR_MARKS = ("2009-04", "2020-02", "2020-03")      # months marked in Figure OA-C.1
+# Market-aware volatility scaling of Table OA-C.6: inverse volatility, multiplied when the crisp market
+# state is weak and the crisp volatility state is high, then limited to the fuzzy system's range.
+MARKET_AWARE_MULTIPLIER = 0.5
+MARKET_AWARE_FLOOR = 0.25
+CHANGE_TOLERANCE = 1e-9         # two exposure changes closer than this count as equal in Table OA-C.7
+INFLUENCE_MONTH = "2009-04"     # raw momentum's worst month, left out in the influence check of Table OA-C.8
+# Illustrative ledger of Table OA-B.2: weight and one-month return of two positions in each leg.
+EXAMPLE_LEGS = {"long": {"A": (0.5, 0.20), "B": (0.5, 0.00)}, "short": {"C": (0.5, -0.05), "D": (0.5, -0.15)}}

@@ -21,7 +21,7 @@ def drawdown(returns: pd.Series) -> pd.Series:
     return wealth / np.maximum(wealth.cummax(), 1.0) - 1.0
 
 
-def summary(path: pd.DataFrame) -> pd.Series:
+def summary(path: pd.DataFrame, cost_bps: float = cfg.COST_BPS) -> pd.Series:
     """Statistics of one policy path (columns exposure, traded, gross, net); decimals, annualised."""
     gross, net = path["gross"].to_numpy(), path["net"].to_numpy()
     underwater = drawdown(path["net"])
@@ -29,7 +29,7 @@ def summary(path: pd.DataFrame) -> pd.Series:
         "months": len(path),
         "gross_mean": np.mean(gross) * ANNUAL,
         "net_mean": np.mean(net) * ANNUAL,
-        "cost": cfg.COST_BPS / 1e4 * path["traded"].mean() * ANNUAL,
+        "cost": cost_bps / 1e4 * path["traded"].mean() * ANNUAL,
         "gross_volatility": np.std(gross, ddof=1) * np.sqrt(ANNUAL),
         "net_volatility": np.std(net, ddof=1) * np.sqrt(ANNUAL),
         "net_sharpe": sharpe(net),
@@ -48,12 +48,19 @@ def exposure_changes(exposure: pd.Series) -> pd.Series:
                       "large_changes": int((change >= cfg.LARGE_CHANGE - 1e-12).sum())})
 
 
-def paired_bootstrap(a: pd.Series, b: pd.Series, seed: int) -> dict:
-    """Sharpe-ratio difference a - b with a percentile interval and a centred two-sided p-value.
+def max_drawdown(returns: np.ndarray) -> float:
+    """Largest signed fall of compounded wealth below its running peak, the peak starting at one."""
+    wealth = np.cumprod(1.0 + returns)
+    return float((wealth / np.maximum(np.maximum.accumulate(wealth), 1.0) - 1.0).min())
+
+
+def paired_bootstrap(a: pd.Series, b: pd.Series, seed: int, statistic=sharpe) -> dict:
+    """Difference a - b of a statistic, with a percentile interval and a centred two-sided p-value.
 
     Each replication draws block starts uniformly from the sample months, takes blocks of
     consecutive months that wrap from the last month to the first, joins them in the order drawn
-    and keeps as many months as the sample has. The same months are used for both series.
+    and keeps as many months as the sample has. The same months are used for both series, and a
+    given seed draws the same months whatever the statistic.
     """
     if not a.index.equals(b.index):
         raise ValueError("paired series must cover the same months")
@@ -65,8 +72,8 @@ def paired_bootstrap(a: pd.Series, b: pd.Series, seed: int) -> dict:
     for i in range(cfg.DRAWS):
         starts = rng.integers(0, n, size=starts_per_draw)
         months = ((starts[:, None] + np.arange(cfg.BLOCK_MONTHS)[None, :]) % n).ravel()[:n]
-        draws[i] = sharpe(x[months]) - sharpe(y[months])
-    estimate = sharpe(x) - sharpe(y)
+        draws[i] = statistic(x[months]) - statistic(y[months])
+    estimate = statistic(x) - statistic(y)
     tail = (100 - cfg.CONFIDENCE) / 200
     lower, upper = np.quantile(draws, [tail, 1 - tail])
     p_value = (1 + np.sum(np.abs(draws - estimate) >= abs(estimate))) / (cfg.DRAWS + 1)
