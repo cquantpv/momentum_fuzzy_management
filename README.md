@@ -3,7 +3,8 @@
 This repository regenerates the tables and figures of the paper from the provider's raw files. It
 builds 12-1 momentum portfolios on the 49 Fama-French industries, applies the paper's exposure and
 retention rules, charges trading costs through a net-capital ledger, and compares the resulting
-policies over the 582 holding months from January 1978 to June 2026.
+policies over the 582 holding months from January 1978 to June 2026. The paper and its online
+appendix are in `manuscript.pdf` and `online_appendix.pdf`.
 
 ## Requirements
 
